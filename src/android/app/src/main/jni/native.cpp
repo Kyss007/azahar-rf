@@ -119,6 +119,8 @@ jlong ptm_current_title_id = std::numeric_limits<jlong>::max(); // Arbitrary def
 std::atomic<bool> stop_run{true};
 std::atomic<bool> pause_emulation{false};
 std::atomic<bool> save_home_menu{false};
+/// The emulated time at which the HOME Menu was last done with that
+std::chrono::microseconds home_menu_saved_at{};
 std::atomic<int> startup_load_state_slot{-1};
 
 std::mutex paused_mutex;
@@ -279,15 +281,32 @@ static void CloseHomeMenu(Core::System& system) {
     }
 }
 
-/// Lets the HOME Menu save its layout while the app is in the background: the app can be swiped
-/// away or ended by the system from there, and is told of neither.
+/// Lets the HOME Menu save its layout while the app is in the background or among the recent apps:
+/// it can be swiped away or ended by the system from there, and is told of neither.
 static void SaveHomeMenu(Core::System& system) {
+    // Back at its icons, it takes a moment until it heeds the power button again. (The recent apps
+    // are opened, and the app is left from there.)
+    const auto is_settled = [&system] {
+        return system.CoreTiming().GetGlobalTimeUs() - home_menu_saved_at >=
+               std::chrono::milliseconds(1500);
+    };
     const auto apt = Service::APT::GetModule(system);
+    if (home_menu_saved_at.count() != 0 && !is_settled()) {
+        RunUnseen(system, std::chrono::seconds(2), [&] { return !stop_run && !is_settled(); });
+    }
     if (apt && apt->GetAppletManager()->SaveHomeMenu()) {
-        // Where the user is back or ends the emulation, the rest of it happens there
+        // Nor is anything of it heard
+        const float volume = Settings::values.volume.GetValue();
+        SCOPE_EXIT({ Settings::values.volume = volume; });
+        Settings::values.volume = 0;
+        // Where the user ends the emulation, the rest of it happens there
         RunUnseen(system, std::chrono::seconds(4), [&apt] {
-            return pause_emulation && !stop_run && apt->GetAppletManager()->IsHomeMenuBusy();
+            return !stop_run && apt->GetAppletManager()->IsHomeMenuBusy();
         });
+        // What was asked for in the meantime is done: the recent apps are announced twice, and
+        // leaving the app from there comes on top of it
+        save_home_menu = false;
+        home_menu_saved_at = system.CoreTiming().GetGlobalTimeUs();
     }
 }
 
@@ -451,6 +470,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     stop_run = false;
     pause_emulation = false;
     save_home_menu = false;
+    home_menu_saved_at = {};
 
     LoadDiskCacheProgress(VideoCore::LoadCallbackStage::Prepare, 0, 0, "");
 
@@ -481,7 +501,9 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
     // Start running emulation
     while (!stop_run) {
-        if (!pause_emulation) {
+        if (save_home_menu.exchange(false)) {
+            SaveHomeMenu(system);
+        } else if (!pause_emulation) {
             const auto result = system.RunLoop();
             if (result == Core::System::ResultStatus::Success) {
                 continue;
@@ -511,10 +533,6 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
             std::unique_lock pause_lock{paused_mutex};
             running_cv.wait(pause_lock,
                             [] { return !pause_emulation || stop_run || save_home_menu; });
-            pause_lock.unlock();
-            if (save_home_menu.exchange(false) && pause_emulation && !stop_run) {
-                SaveHomeMenu(system);
-            }
             window->PollEvents();
         }
     }
