@@ -72,6 +72,9 @@ class EmulationActivity : AppCompatActivity() {
     private lateinit var gamepadEventHandler: GamepadEventHandler
     lateinit var secondaryDisplayManager: SecondaryDisplay
 
+    // The controller whose Back press holds HOME down
+    private var backHomeDevice: String? = null
+
     private val onShutdown = Runnable {
         if (intent.getBooleanExtra("launchedFromShortcut", false)) {
             finishAffinity()
@@ -458,16 +461,15 @@ class EmulationActivity : AppCompatActivity() {
         }
 
         if (event.keyCode == KeyEvent.KEYCODE_BACK && isBackButtonHome(event)) {
-            if (event.repeatCount == 0) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                backHomeDevice = event.device.descriptor
                 NativeLibrary.onGamePadEvent(
                     event.device.descriptor,
                     NativeLibrary.ButtonType.BUTTON_HOME,
-                    if (event.action == KeyEvent.ACTION_DOWN) {
-                        NativeLibrary.ButtonState.PRESSED
-                    } else {
-                        NativeLibrary.ButtonState.RELEASED
-                    }
+                    NativeLibrary.ButtonState.PRESSED
                 )
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                releaseBackHome()
             }
             return true
         }
@@ -496,6 +498,21 @@ class EmulationActivity : AppCompatActivity() {
                 return false
             }
         }
+    }
+
+    /**
+     * Releases HOME if a Back press pressed it. Since Android 13 the release of Back is not a key
+     * event: it comes as a back callback, which asks this first so as not to open the menu.
+     */
+    fun releaseBackHome(): Boolean {
+        val device = backHomeDevice ?: return false
+        backHomeDevice = null
+        NativeLibrary.onGamePadEvent(
+            device,
+            NativeLibrary.ButtonType.BUTTON_HOME,
+            NativeLibrary.ButtonState.RELEASED
+        )
+        return true
     }
 
     /**
