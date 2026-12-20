@@ -714,6 +714,9 @@ Kernel::Process::~Process() {
 
     FreeAllMemory();
     kernel.memory.UnregisterPageTable(vm_manager.page_table);
+    for (u32 i = 0; i < Core::GetNumCores(); i++) {
+        Core::GetCore(i).ForgetPageTable(vm_manager.page_table);
+    }
 }
 
 std::shared_ptr<Process> KernelSystem::GetProcessById(u32 process_id) const {
