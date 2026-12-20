@@ -450,6 +450,21 @@ class EmulationActivity : AppCompatActivity() {
             return super.dispatchKeyEvent(event)
         }
 
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && isBackButtonHome(event)) {
+            if (event.repeatCount == 0) {
+                NativeLibrary.onGamePadEvent(
+                    event.device.descriptor,
+                    NativeLibrary.ButtonType.BUTTON_HOME,
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        NativeLibrary.ButtonState.PRESSED
+                    } else {
+                        NativeLibrary.ButtonState.RELEASED
+                    }
+                )
+            }
+            return true
+        }
+
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 // On some devices, the back gesture / button press is not intercepted by androidx
@@ -474,6 +489,18 @@ class EmulationActivity : AppCompatActivity() {
                 return false
             }
         }
+    }
+
+    /**
+     * Whether this Back press is to press HOME: it comes from a button (the on-screen Back has no
+     * real device), and the setting asks for it. A hotkey combination keeps the button for itself.
+     */
+    private fun isBackButtonHome(event: KeyEvent): Boolean {
+        val device = event.device ?: return false
+        if (device.isVirtual || gamepadEventHandler.hotkeyIsPressed) {
+            return false
+        }
+        return CitraSettings.activeSettings.get(BooleanSetting.BACK_BUTTON_HOME)
     }
 
     private fun onAmiiboSelected(selectedFile: String) {
