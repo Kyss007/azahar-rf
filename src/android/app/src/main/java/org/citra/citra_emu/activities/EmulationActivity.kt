@@ -302,6 +302,9 @@ class EmulationActivity : AppCompatActivity() {
     override fun onStop() {
         secondaryDisplayManager.releasePresentation()
         super.onStop()
+        if (!isFinishing && !isChangingConfigurations) {
+            NativeLibrary.saveHomeMenu()
+        }
     }
 
     override fun onPause() {

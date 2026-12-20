@@ -47,6 +47,8 @@
 #include "core/frontend/applets/default_applets.h"
 #include "core/frontend/camera/factory.h"
 #include "core/hle/service/am/am.h"
+#include "core/hle/service/apt/applet_manager.h"
+#include "core/hle/service/apt/apt.h"
 #include "core/hle/service/fs/archive.h"
 #include "core/hle/service/nfc/nfc.h"
 #include "core/hw/unique_data.h"
@@ -116,6 +118,7 @@ jlong ptm_current_title_id = std::numeric_limits<jlong>::max(); // Arbitrary def
 
 std::atomic<bool> stop_run{true};
 std::atomic<bool> pause_emulation{false};
+std::atomic<bool> save_home_menu{false};
 std::atomic<int> startup_load_state_slot{-1};
 
 std::mutex paused_mutex;
@@ -249,6 +252,43 @@ static void WaitForEmulationSurfaces(std::unique_lock<std::recursive_mutex>& sur
     surface_cv.wait_for(surface_lock, std::chrono::seconds(2),
                         [] { return s_secondary_surface != nullptr; });
     surface_cv.wait(surface_lock, [] { return s_surface != nullptr; });
+}
+
+/// Runs the emulation for as long as go_on says, at most for max_time, and shows nothing of it:
+/// the activity is closing or in the background, and its surfaces are gone or about to go.
+static void RunUnseen(Core::System& system, std::chrono::milliseconds max_time,
+                      const std::function<bool()>& go_on) {
+    system.GPU().SetRunAheadSuppressPresent(true);
+    // Nothing holds the emulation to its speed then, while files are written in their own time
+    const auto start = std::chrono::steady_clock::now();
+    const auto emulated_start = system.CoreTiming().GetGlobalTimeUs();
+    while (go_on() && std::chrono::steady_clock::now() - start < max_time &&
+           system.RunLoop() == Core::System::ResultStatus::Success) {
+        std::this_thread::sleep_until(start + system.CoreTiming().GetGlobalTimeUs() -
+                                      emulated_start);
+    }
+    system.GPU().SetRunAheadSuppressPresent(false);
+}
+
+/// Lets the HOME Menu save its layout and close, where it is what runs: it saves only when the
+/// console is turned off or a title is started, and the emulation just ended before it could.
+static void CloseHomeMenu(Core::System& system) {
+    const auto apt = Service::APT::GetModule(system);
+    if (apt && apt->GetAppletManager()->ShutDownHomeMenu(true)) {
+        RunUnseen(system, std::chrono::seconds(6), [] { return true; });
+    }
+}
+
+/// Lets the HOME Menu save its layout while the app is in the background: the app can be swiped
+/// away or ended by the system from there, and is told of neither.
+static void SaveHomeMenu(Core::System& system) {
+    const auto apt = Service::APT::GetModule(system);
+    if (apt && apt->GetAppletManager()->SaveHomeMenu()) {
+        // Where the user is back or ends the emulation, the rest of it happens there
+        RunUnseen(system, std::chrono::seconds(4), [&apt] {
+            return pause_emulation && !stop_run && apt->GetAppletManager()->IsHomeMenuBusy();
+        });
+    }
 }
 
 static Core::System::ResultStatus RunCitra(const std::string& filepath) {
@@ -410,6 +450,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
     stop_run = false;
     pause_emulation = false;
+    save_home_menu = false;
 
     LoadDiskCacheProgress(VideoCore::LoadCallbackStage::Prepare, 0, 0, "");
 
@@ -468,10 +509,17 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
             Settings::values.volume = 0;
 
             std::unique_lock pause_lock{paused_mutex};
-            running_cv.wait(pause_lock, [] { return !pause_emulation || stop_run; });
+            running_cv.wait(pause_lock,
+                            [] { return !pause_emulation || stop_run || save_home_menu; });
+            pause_lock.unlock();
+            if (save_home_menu.exchange(false) && pause_emulation && !stop_run) {
+                SaveHomeMenu(system);
+            }
             window->PollEvents();
         }
     }
+
+    CloseHomeMenu(system);
 
     return Core::System::ResultStatus::Success;
 }
@@ -996,6 +1044,15 @@ void Java_org_citra_citra_1emu_NativeLibrary_pauseEmulation([[maybe_unused]] JNI
     if (handler) {
         handler->DisableSensors();
     }
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_saveHomeMenu([[maybe_unused]] JNIEnv* env,
+                                                          [[maybe_unused]] jobject obj) {
+    {
+        std::scoped_lock lock(paused_mutex);
+        save_home_menu = true;
+    }
+    running_cv.notify_all();
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIEnv* env,
