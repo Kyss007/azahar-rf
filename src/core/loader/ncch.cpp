@@ -17,6 +17,7 @@
 #include "common/swap.h"
 #include "core/core.h"
 #include "core/file_sys/bundled_mods.h"
+#include "core/file_sys/home_menu_options.h"
 #include "core/file_sys/ncch_container.h"
 #include "core/file_sys/patch.h"
 #include "core/file_sys/title_metadata.h"
@@ -239,6 +240,10 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
         } else if (mod.active) {
             mod_applied = true;
         }
+
+        FileSys::HomeMenuOptions::ApplyToCode(
+            program_id, code, overlay_ncch->exheader_header.codeset_info.text.code_size,
+            !system.GetCartridge().empty());
 
         // What this boot made of the game's code, for save states saved with other code (see
         // Loader::BootCode)

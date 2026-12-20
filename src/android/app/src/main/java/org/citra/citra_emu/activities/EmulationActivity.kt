@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
+import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
@@ -139,6 +140,12 @@ class EmulationActivity : AppCompatActivity() {
         secondaryDisplayManager.updateDisplay()
 
         NativeLibrary.initMultiplayer()
+
+        val preferences = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+        NativeLibrary.setHomeMenuOptions(
+            preferences.getBoolean(CitraSettings.PREF_HIDE_HOME_CARD_SLOT, true),
+            preferences.getBoolean(CitraSettings.PREF_DISABLE_HOME_CAMERA, false)
+        )
 
         binding = ActivityEmulationBinding.inflate(layoutInflater)
         gamepadEventHandler = GamepadEventHandler(screenAdjustmentUtil, this)
