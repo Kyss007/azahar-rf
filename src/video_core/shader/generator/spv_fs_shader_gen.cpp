@@ -1236,14 +1236,29 @@ void FragmentModule::DefineTexSampler(u32 texture_unit) {
         if (for_ui) {
             const Id w{OpLoad(f32_id, OpAccessChain(TypePointer(spv::StorageClass::Input, f32_id),
                                                     gl_frag_coord_id, ConstU32(3u)))};
+            const Id size_vec{
+                GetShaderDataMember(vec_ids.Get(4), ConstS32(30), ConstU32(texture_unit))};
+            const Id size{OpVectorShuffle(vec_ids.Get(2), size_vec, size_vec, 0, 1)};
+            // Only where a texel covers at most 2.5 of the console's pixels: UI is drawn about
+            // 1:1, while a full-screen effect stretches a small texture (a gradient, a pulse)
+            // over the screen and stays smooth. tex_size zw is the texture's size on the
+            // console times the resolution's factor, so that the derivatives below are in
+            // texels per pixel of the console.
+            const Id guest_size{OpVectorShuffle(vec_ids.Get(2), size_vec, size_vec, 2, 3)};
+            const Id guest_coord{OpFMul(vec_ids.Get(2), texcoord, guest_size)};
+            const Id d{
+                OpFMax(vec_ids.Get(2), OpFAbs(vec_ids.Get(2), OpDPdx(vec_ids.Get(2), guest_coord)),
+                       OpFAbs(vec_ids.Get(2), OpDPdy(vec_ids.Get(2), guest_coord)))};
+            const Id texels_per_pixel{
+                OpFMax(f32_id, OpCompositeExtract(f32_id, d, 0), OpCompositeExtract(f32_id, d, 1))};
+            const Id near_one_to_one{OpFOrdGreaterThan(bool_id, texels_per_pixel, ConstF32(0.4f))};
             const Id ortho{OpLogicalAnd(
                 bool_id,
                 OpFOrdLessThan(bool_id, OpFAbs(f32_id, OpFSub(f32_id, w, ConstF32(1.f))),
                                ConstF32(1e-4f)),
-                OpFOrdLessThan(bool_id, OpFwidth(f32_id, w), ConstF32(1e-6f)))};
-            const Id size_vec{
-                GetShaderDataMember(vec_ids.Get(4), ConstS32(30), ConstU32(texture_unit))};
-            const Id size{OpVectorShuffle(vec_ids.Get(2), size_vec, size_vec, 0, 1)};
+                OpLogicalAnd(bool_id,
+                             OpFOrdLessThan(bool_id, OpFwidth(f32_id, w), ConstF32(1e-6f)),
+                             near_one_to_one))};
             const Id half{OpCompositeConstruct(vec_ids.Get(2), ConstF32(0.5f), ConstF32(0.5f))};
             const Id centre{OpFDiv(
                 vec_ids.Get(2),

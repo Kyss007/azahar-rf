@@ -215,7 +215,7 @@ struct TextureConfig {
         /// Texture Sampling "Nearest Neighbor (UI Only)", for textures from the game's data:
         /// not for render targets (bloom, blur and other full-screen effects stay smooth).
         /// Not in StructHash: it was 0 in every stored shader, so they stay valid.
-        BitField<27, 3, u32> nearest_for_ui;
+        BitField<29, 3, u32> nearest_for_ui;
     };
     std::array<TextureBorder, 3> texture_border_color{};
     std::array<TevStageConfigRaw, 6> tev_stages{};

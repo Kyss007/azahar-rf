@@ -2054,8 +2054,13 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
         // The fragment shader works the level of detail out from the size of the host texture,
         // which it is told instead of asking the texture for it at every fragment
         const auto extent = surface.RealExtent();
+        // (zw: its size on the console times the framebuffer's resolution factor, for Nearest
+        // Neighbor (UI Only): a texel per pixel of the console is 1 in the shader)
+        const f32 fb_scale = framebuffer ? framebuffer->Scale().Factor() : 1.f;
         const Common::Vec4f tex_size{static_cast<f32>(extent.width),
-                                     static_cast<f32>(extent.height), 0.f, 0.f};
+                                     static_cast<f32>(extent.height),
+                                     static_cast<f32>(surface.width) * fb_scale,
+                                     static_cast<f32>(surface.height) * fb_scale};
         if (fs_data.tex_size[texture_index] != tex_size) {
             fs_data.tex_size[texture_index] = tex_size;
             fs_data_dirty = true;
@@ -2107,7 +2112,8 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
                 vk::Image averaged_image{};
                 texture_view = runtime.AveragedSampleView(surface, averaged_image);
                 const Common::Vec4f averaged_size{static_cast<f32>(surface.width),
-                                                  static_cast<f32>(surface.height), 0.f, 0.f};
+                                                  static_cast<f32>(surface.height),
+                                                  tex_size.z, tex_size.w};
                 if (fs_data.tex_size[texture_index] != averaged_size) {
                     fs_data.tex_size[texture_index] = averaged_size;
                     fs_data_dirty = true;

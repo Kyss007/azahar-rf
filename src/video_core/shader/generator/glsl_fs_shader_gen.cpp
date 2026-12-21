@@ -1856,8 +1856,8 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
                 : fmt::format("getLod({0} * ui_size) + tex_lod_bias[{1}]", tc, texture_unit);
         out += fmt::format(R"(
             float ui_w = gl_FragCoord.w;
+            vec2 ui_size = vec2(textureSize(tex{0}, 0));
             if (abs(ui_w - 1.0) < 1e-4 && fwidth(ui_w) < 1e-6) {{
-                vec2 ui_size = vec2(textureSize(tex{0}, 0));
                 return textureLod(tex{0}, (floor({1} * ui_size) + 0.5) / ui_size, {2});
             }}
             )",
