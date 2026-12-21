@@ -2059,8 +2059,8 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
         const f32 fb_scale = framebuffer ? framebuffer->Scale().Factor() : 1.f;
         const Common::Vec4f tex_size{static_cast<f32>(extent.width),
                                      static_cast<f32>(extent.height),
-                                     static_cast<f32>(surface.width) * fb_scale,
-                                     static_cast<f32>(surface.height) * fb_scale};
+                                     static_cast<f32>(texture.config.width.Value()) * fb_scale,
+                                     static_cast<f32>(texture.config.height.Value()) * fb_scale};
         if (fs_data.tex_size[texture_index] != tex_size) {
             fs_data.tex_size[texture_index] = tex_size;
             fs_data_dirty = true;
@@ -2093,7 +2093,10 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
         }
         if (Settings::values.texture_sampling.GetValue() ==
                 Settings::TextureSampling::NearestNeighborUi &&
-            False(surface.flags & VideoCore::SurfaceFlagBits::RenderTarget)) {
+            False(surface.flags & VideoCore::SurfaceFlagBits::RenderTarget) &&
+            surface.res_scale.IsNative()) {
+            // (From the game's data: what the GPU made, a render target or a copy of one, has
+            // the resolution's scale. Full-screen effects drawn by the game stay smooth.)
             // Carried in bits 3 to 5 beside rows_from_top (FSConfig's nearest_for_ui)
             rows_from_top |= 8u << texture_index;
         }
