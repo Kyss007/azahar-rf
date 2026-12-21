@@ -241,6 +241,13 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
             mod_applied = true;
         }
 
+        // (The HOME Menu: its icons, before it reads them)
+        if ((program_id >> 32) == 0x00040030 &&
+            ((program_id & 0xFFFFFFFF) == 0x8202 || (program_id & 0xFFFFFFFF) == 0x8F02 ||
+             (program_id & 0xFFFFFFFF) == 0x9802 || (program_id & 0xFFFFFFFF) == 0xA102 ||
+             (program_id & 0xFFFFFFFF) == 0xA902 || (program_id & 0xFFFFFFFF) == 0xB102)) {
+            Service::AM::ForgetHomeMenuIconsIfTitlesChanged();
+        }
         FileSys::HomeMenuOptions::ApplyToCode(
             program_id, code, overlay_ncch->exheader_header.codeset_info.text.code_size,
             !system.GetCartridge().empty());
