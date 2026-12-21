@@ -409,6 +409,9 @@ public:
         std::memcpy(&capture_info.get(), buffer.data(), sizeof(CaptureBufferInfo));
     }
 
+    /// Puts the settings of a title that is about to be started in use: before its files are
+    /// opened, as which mods it gets depends on them
+    void NoteApplicationStarting(u64 title_id, FS::MediaType media_type);
     Result PrepareToStartApplication(u64 title_id, FS::MediaType media_type);
     Result StartApplication(const std::vector<u8>& parameter, const std::vector<u8>& hmac,
                             bool paused);
@@ -481,6 +484,8 @@ private:
 
     ApplicationJumpParameters app_jump_parameters{};
     boost::optional<ApplicationStartParameters> app_start_parameters{};
+    /// The frontend starts the prepared application in a new emulation instead
+    bool start_in_new_emulation = false;
     boost::optional<DeliverArg> deliver_arg{};
     boost::optional<SysMenuArg> sys_menu_arg{};
     u64 home_menu_tid_to_start{};
