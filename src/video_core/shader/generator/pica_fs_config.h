@@ -209,6 +209,13 @@ struct TextureConfig {
         /// (VideoCore::RasterizerInterface::NoteDrawReadsOwnPixel): the shader reads the pixel
         /// from the framebuffer for those units and samples no texture.
         BitField<24, 3, u32> own_pixel;
+        /// A bit for each texture unit whose texture is sampled at its texels' centres where the
+        /// draw is in screen space: gl_FragCoord.w exactly 1 and the same over the triangle, as
+        /// for an orthographic projection (UI, HUD, text). Set by the Vulkan renderer with
+        /// Texture Sampling "Nearest Neighbor (UI Only)", for textures from the game's data:
+        /// not for render targets (bloom, blur and other full-screen effects stay smooth).
+        /// Not in StructHash: it was 0 in every stored shader, so they stay valid.
+        BitField<27, 3, u32> nearest_for_ui;
     };
     std::array<TextureBorder, 3> texture_border_color{};
     std::array<TevStageConfigRaw, 6> tev_stages{};

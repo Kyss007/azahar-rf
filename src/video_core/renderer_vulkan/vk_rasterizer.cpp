@@ -2086,6 +2086,12 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
             // for this unit (FSConfig's rows_from_top)
             rows_from_top |= 1u << texture_index;
         }
+        if (Settings::values.texture_sampling.GetValue() ==
+                Settings::TextureSampling::NearestNeighborUi &&
+            False(surface.flags & VideoCore::SurfaceFlagBits::RenderTarget)) {
+            // Carried in bits 3 to 5 beside rows_from_top (FSConfig's nearest_for_ui)
+            rows_from_top |= 8u << texture_index;
+        }
         if (swapped_color_view && surface_view == swapped_color_view) {
             // Another unit samples the colour target as well
             texture_view = swapped_sample_view;

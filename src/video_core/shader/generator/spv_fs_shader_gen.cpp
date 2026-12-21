@@ -1227,6 +1227,33 @@ void FragmentModule::DefineTexSampler(u32 texture_unit) {
     const auto sample_lod = [&](Id tex_id) {
         const Id texcoord{texcoord_2d};
         const Id sampled_image{OpLoad(TypeSampledImage(image2d_id), tex_id)};
+        // Nearest Neighbor (UI Only): in a screen-space draw (gl_FragCoord.w exactly 1 and the
+        // same over the triangle) the coordinate is put at its texel's centre, where linear
+        // filtering gives that texel alone; the level of detail is still worked out from the
+        // coordinate as it was. (Pica::Shader::TextureConfig::nearest_for_ui)
+        const bool for_ui = ((config.texture.nearest_for_ui >> texture_unit) & 1) != 0;
+        Id sample_coord{texcoord};
+        if (for_ui) {
+            const Id w{OpLoad(f32_id, OpAccessChain(TypePointer(spv::StorageClass::Input, f32_id),
+                                                    gl_frag_coord_id, ConstU32(3u)))};
+            const Id ortho{OpLogicalAnd(
+                bool_id,
+                OpFOrdLessThan(bool_id, OpFAbs(f32_id, OpFSub(f32_id, w, ConstF32(1.f))),
+                               ConstF32(1e-4f)),
+                OpFOrdLessThan(bool_id, OpFwidth(f32_id, w), ConstF32(1e-6f)))};
+            const Id size_vec{
+                GetShaderDataMember(vec_ids.Get(4), ConstS32(30), ConstU32(texture_unit))};
+            const Id size{OpVectorShuffle(vec_ids.Get(2), size_vec, size_vec, 0, 1)};
+            const Id half{OpCompositeConstruct(vec_ids.Get(2), ConstF32(0.5f), ConstF32(0.5f))};
+            const Id centre{OpFDiv(
+                vec_ids.Get(2),
+                OpFAdd(vec_ids.Get(2),
+                       OpFloor(vec_ids.Get(2), OpFMul(vec_ids.Get(2), texcoord, size)), half),
+                size)};
+            sample_coord =
+                OpSelect(vec_ids.Get(2), OpCompositeConstruct(bvec_ids.Get(2), ortho, ortho),
+                         centre, texcoord);
+        }
         const auto sampled = [this](const auto& sample) {
             relaxed = half_combiners;
             const Id result{sample()};
@@ -1236,13 +1263,25 @@ void FragmentModule::DefineTexSampler(u32 texture_unit) {
         if (config.texture.single_level & (1u << texture_unit)) {
             // The one level the texture has, whatever the formula below would come to
             return sampled([&] {
-                return OpImageSampleExplicitLod(vec_ids.Get(4), sampled_image, texcoord,
+                return OpImageSampleExplicitLod(vec_ids.Get(4), sampled_image, sample_coord,
                                                 spv::ImageOperandsMask::Lod, ConstF32(0.f));
             });
         }
         if (config.texture.hardware_lod) {
             // Above the console's resolution the GPU's own choice of level, with the bias
             const Id lod_bias{GetShaderDataMember(f32_id, ConstS32(27), ConstU32(texture_unit))};
+            if (for_ui) {
+                // The derivatives of the coordinate as it was, scaled by the bias
+                const Id scale{OpExp2(f32_id, lod_bias)};
+                const Id ddx{
+                    OpVectorTimesScalar(vec_ids.Get(2), OpDPdx(vec_ids.Get(2), texcoord), scale)};
+                const Id ddy{
+                    OpVectorTimesScalar(vec_ids.Get(2), OpDPdy(vec_ids.Get(2), texcoord), scale)};
+                return sampled([&] {
+                    return OpImageSampleExplicitLod(vec_ids.Get(4), sampled_image, sample_coord,
+                                                    spv::ImageOperandsMask::Grad, ddx, ddy);
+                });
+            }
             return sampled([&] {
                 return OpImageSampleImplicitLod(vec_ids.Get(4), sampled_image, texcoord,
                                                 spv::ImageOperandsMask::Bias, lod_bias);
@@ -1264,7 +1303,7 @@ void FragmentModule::DefineTexSampler(u32 texture_unit) {
         const Id lod_bias{GetShaderDataMember(f32_id, ConstS32(27), ConstU32(texture_unit))};
         const Id biased_lod{OpFAdd(f32_id, lod, lod_bias)};
         return sampled([&] {
-            return OpImageSampleExplicitLod(vec_ids.Get(4), sampled_image, texcoord,
+            return OpImageSampleExplicitLod(vec_ids.Get(4), sampled_image, sample_coord,
                                             spv::ImageOperandsMask::Lod, biased_lod);
         });
     };
