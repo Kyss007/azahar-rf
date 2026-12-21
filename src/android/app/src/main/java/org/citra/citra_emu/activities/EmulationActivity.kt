@@ -518,14 +518,22 @@ class EmulationActivity : AppCompatActivity() {
     /**
      * Whether this Back press is to press HOME: it comes from a button (the on-screen Back has no
      * real device), and the setting asks for it. A hotkey combination keeps the button for itself.
+     * Only where the HOME Menu was booted: a game started on its own has no HOME Menu to go to,
+     * and Back opens the quick access menu there.
      */
     private fun isBackButtonHome(event: KeyEvent): Boolean {
         val device = event.device ?: return false
         if (device.isVirtual || gamepadEventHandler.hotkeyIsPressed) {
             return false
         }
-        return CitraSettings.activeSettings.get(BooleanSetting.BACK_BUTTON_HOME)
+        return CitraSettings.activeSettings.get(BooleanSetting.BACK_BUTTON_HOME) &&
+            isHomeMenu(NativeLibrary.getRunningTitleId())
     }
+
+    /** The HOME Menu of every region (0004003000008202, 8F02, 9802, A102, A902, B102) */
+    private fun isHomeMenu(titleId: Long): Boolean =
+        (titleId ushr 32) == 0x00040030L &&
+            (titleId and 0xFFFFFFFFL) in longArrayOf(0x8202, 0x8F02, 0x9802, 0xA102, 0xA902, 0xB102)
 
     private fun onAmiiboSelected(selectedFile: String) {
         val success = NativeLibrary.loadAmiibo(selectedFile)
