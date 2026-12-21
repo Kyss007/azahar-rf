@@ -217,6 +217,11 @@ struct TextureConfig {
         /// (bloom, blur and other full-screen effects stay smooth).
         /// Not in StructHash: it was 0 in every stored shader, so they stay valid.
         BitField<29, 3, u32> nearest_for_ui;
+        /// With nearest_for_ui: the draw is tested against the depth of the scene, so it counts
+        /// as UI only where gl_FragCoord.w is 1 (orthographic, as an icon over the scene). An
+        /// effect in the world drawn flat towards the camera (Super Mario 3D Land's fireballs)
+        /// has a w of its own.
+        BitField<27, 1, u32> nearest_for_ui_depth_tested;
     };
     std::array<TextureBorder, 3> texture_border_color{};
     std::array<TevStageConfigRaw, 6> tev_stages{};

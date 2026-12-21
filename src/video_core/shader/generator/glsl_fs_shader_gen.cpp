@@ -1859,11 +1859,13 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
             vec2 ui_size = vec2(textureSize(tex{0}, 0));
             vec2 ui_d = max(abs(dFdx({1} * ui_size)), abs(dFdy({1} * ui_size)));
             float ui_texels = max(ui_d.x, ui_d.y);
-            if (fwidth(ui_w) <= abs(ui_w) * 1e-5 && ui_texels > 0.4) {{
+            if (fwidth(ui_w) <= abs(ui_w) * 1e-5 && ui_texels > 0.4{3}) {{
                 return textureLod(tex{0}, (floor({1} * ui_size) + 0.5) / ui_size, {2});
             }}
             )",
-                           texture_unit, tc, lod);
+                           texture_unit, tc, lod,
+                           config.texture.nearest_for_ui_depth_tested ? " && abs(ui_w - 1.0) < 1e-4"
+                                                                      : "");
     };
 
     switch (texture_unit) {

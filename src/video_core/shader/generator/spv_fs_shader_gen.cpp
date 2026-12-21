@@ -1258,7 +1258,13 @@ void FragmentModule::DefineTexSampler(u32 texture_unit) {
             const Id flat_w{OpFOrdLessThanEqual(
                 bool_id, OpFwidth(f32_id, w),
                 OpFMul(f32_id, OpFAbs(f32_id, w), ConstF32(1e-5f)))};
-            const Id ortho{OpLogicalAnd(bool_id, flat_w, near_one_to_one)};
+            Id ortho{OpLogicalAnd(bool_id, flat_w, near_one_to_one)};
+            if (config.texture.nearest_for_ui_depth_tested) {
+                ortho = OpLogicalAnd(
+                    bool_id, ortho,
+                    OpFOrdLessThan(bool_id, OpFAbs(f32_id, OpFSub(f32_id, w, ConstF32(1.f))),
+                                   ConstF32(1e-4f)));
+            }
             const Id half{OpCompositeConstruct(vec_ids.Get(2), ConstF32(0.5f), ConstF32(0.5f))};
             const Id centre{OpFDiv(
                 vec_ids.Get(2),
