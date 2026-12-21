@@ -1922,6 +1922,15 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
         !pipeline_info.state.blending.alpha_blend_emulation;
 
     const auto pica_textures = regs.texturing.GetTextures();
+    // Nearest Neighbor (UI Only): a draw that cuts its shape out of a smooth texture by an alpha
+    // test with a threshold (Captain Toad's squares growing at its start) keeps the texture
+    // smooth, or the edge of the shape follows the console's pixels. UI blends its edges, or
+    // tests only for alpha above 0.
+    const auto& alpha_test = regs.framebuffer.output_merger.alpha_test;
+    const bool alpha_tests_shape =
+        alpha_test.enable &&
+        alpha_test.func != Pica::FramebufferRegs::CompareFunc::Always &&
+        alpha_test.func != Pica::FramebufferRegs::CompareFunc::Never && alpha_test.ref > 0x10;
     rows_from_top = 0;
     own_pixel = 0;
     draw_reads.clear();
@@ -2094,7 +2103,7 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer,
         if (Settings::values.texture_sampling.GetValue() ==
                 Settings::TextureSampling::NearestNeighborUi &&
             False(surface.flags & VideoCore::SurfaceFlagBits::RenderTarget) &&
-            surface.res_scale.IsNative()) {
+            surface.res_scale.IsNative() && !alpha_tests_shape) {
             // (From the game's data: what the GPU made, a render target or a copy of one, has
             // the resolution's scale. Full-screen effects drawn by the game stay smooth.)
             // Carried in bits 3 to 5 beside rows_from_top (FSConfig's nearest_for_ui)

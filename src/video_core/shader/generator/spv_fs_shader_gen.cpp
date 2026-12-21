@@ -1239,9 +1239,10 @@ void FragmentModule::DefineTexSampler(u32 texture_unit) {
             const Id size_vec{
                 GetShaderDataMember(vec_ids.Get(4), ConstS32(30), ConstU32(texture_unit))};
             const Id size{OpVectorShuffle(vec_ids.Get(2), size_vec, size_vec, 0, 1)};
-            // Only where a texel covers about one of the console's pixels: UI is drawn at its
-            // own size, while an effect grows or stretches a small texture over the screen (a
-            // gradient, Captain Toad's squares at its start) and stays smooth. tex_size zw is the texture's size on the
+            // Only where a texel covers at most 2.5 of the console's pixels: UI is drawn at
+            // about its own size (Luigi's Mansion 2 draws icons at 1.3 times theirs, and text
+            // at half the size of its font), while an effect stretches a small texture (a
+            // gradient) over the screen and stays smooth. tex_size zw is the texture's size on the
             // console times the resolution's factor, so that the derivatives below are in
             // texels per pixel of the console.
             const Id guest_size{OpVectorShuffle(vec_ids.Get(2), size_vec, size_vec, 2, 3)};
@@ -1251,9 +1252,7 @@ void FragmentModule::DefineTexSampler(u32 texture_unit) {
                        OpFAbs(vec_ids.Get(2), OpDPdy(vec_ids.Get(2), guest_coord)))};
             const Id texels_per_pixel{
                 OpFMax(f32_id, OpCompositeExtract(f32_id, d, 0), OpCompositeExtract(f32_id, d, 1))};
-            const Id near_one_to_one{
-                OpLogicalAnd(bool_id, OpFOrdGreaterThan(bool_id, texels_per_pixel, ConstF32(0.7f)),
-                             OpFOrdLessThan(bool_id, texels_per_pixel, ConstF32(1.5f)))};
+            const Id near_one_to_one{OpFOrdGreaterThan(bool_id, texels_per_pixel, ConstF32(0.4f))};
             // w the same over the triangle, relative to itself: a game may draw its UI at a
             // depth of its own (A Link Between Worlds' w is not 1)
             const Id flat_w{OpFOrdLessThanEqual(

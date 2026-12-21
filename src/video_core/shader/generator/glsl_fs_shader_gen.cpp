@@ -1843,7 +1843,7 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
     };
 
     // Nearest Neighbor (UI Only): in a flat draw (gl_FragCoord.w the same over the triangle) of
-    // a texture drawn about at its own size the coordinate is put at its texel's centre, where
+    // a texture drawn at most 2.5 times its size the coordinate is put at its texel's centre, where
     // linear filtering gives that texel alone; the level of detail is still worked out from the
     // coordinate as it was. (Pica::Shader::TextureConfig::nearest_for_ui)
     const auto nearest_for_ui = [&](const std::string& tc) {
@@ -1859,7 +1859,7 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
             vec2 ui_size = vec2(textureSize(tex{0}, 0));
             vec2 ui_d = max(abs(dFdx({1} * ui_size)), abs(dFdy({1} * ui_size)));
             float ui_texels = max(ui_d.x, ui_d.y);
-            if (fwidth(ui_w) <= abs(ui_w) * 1e-5 && ui_texels > 0.7 && ui_texels < 1.5) {{
+            if (fwidth(ui_w) <= abs(ui_w) * 1e-5 && ui_texels > 0.4) {{
                 return textureLod(tex{0}, (floor({1} * ui_size) + 0.5) / ui_size, {2});
             }}
             )",
